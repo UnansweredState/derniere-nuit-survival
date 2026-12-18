@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dernière Nuit — Survie</title>
+<style>
+  :root{
+    --bg:#0b0d0f; --panel:#15191d; --ink:#e8ecef; --muted:#9aa7ad;
+    --accent:#e0b45a; --danger:#c4574b; --ok:#7fb089;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    line-height:1.5; display:flex; flex-direction:column;
+  }
+  header{padding:18px 18px 10px}
+  h1{margin:0 0 4px; font-size:1.4rem; letter-spacing:.04em}
+  .sub{color:var(--muted); font-size:.85rem}
+  main{flex:1; width:min(760px,100%); margin:0 auto; padding:16px 16px 28px}
+  .story{
+    background:var(--panel); border:1px solid #262c31; border-radius:16px;
+    padding:18px; margin-bottom:18px; min-height:120px;
+  }
+  .story p{margin:0 0 10px}
+  .story p:last-child{margin-bottom:0}
+  .status{display:flex; gap:10px; flex-wrap:wrap; margin:12px 0}
+  .pill{background:#1d2328; border:1px solid #2c343a; border-radius:999px; padding:6px 12px; font-size:.85rem}
+  .pill b{color:var(--accent)}
+  .actions{display:grid; gap:12px; grid-template-columns:1fr}
+  button{
+    appearance:none; border:1px solid #333d44; background:#1b2126; color:var(--ink);
+    border-radius:14px; padding:16px 18px; font-size:1.05rem; text-align:left;
+  }
+  button:focus-visible, button:hover{outline:2px solid var(--accent); outline-offset:2px}
+  button .h{display:block; font-weight:700; margin-bottom:3px}
+  button .d{color:var(--muted); font-size:.85rem}
+  button.primary{border-color:var(--accent)}
+  .bar{height:10px; background:#1d2328; border-radius:999px; overflow:hidden; margin-top:6px}
+  .bar > i{display:block; height:100%; background:var(--ok); width:100%}
+  .foot{color:var(--muted); font-size:.78rem; padding:12px 18px 20px}
+  audio{display:none}
+  @media(min-width:640px){.actions{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Dernière Nuit — Survie</h1>
+  <div class="sub">Jeu narratif sonore · voix en allemand · interface en français</div>
+</header>
+
+<main>
+  <section class="story" aria-live="polite" id="story">
+    <p>Appuyez sur <b>Commencer</b> pour entrer dans la nuit.</p>
+  </section>
+
+  <div class="status" id="status" hidden>
+    <span class="pill">Santé <b id="hpText">100</b></span>
+    <span class="pill">Faim <b id="hungerText">60</b></span>
+    <span class="pill">Nord <b id="thirstText">50</b></span>
+  </div>
+
+  <nav class="actions" id="actions"></nav>
+</main>
+
+<p class="foot">Astuce : activez le son de l’appareil. Chaque choix est doublé en allemand ; le texte affiché reste en français.</p>
+
+<!-- ===== 音频素材 ===== -->
+<audio id="a-intro" preload="auto" src="assets/mp3/intro.mp3"></audio>
+<audio id="a-ambience" preload="auto" loop src="assets/mp3/ambience.mp3"></audio>
+<audio id="a-fx" preload="auto" src="assets/mp3/effects.mp3"></audio>
+<audio id="v-welcome" preload="auto" src="assets/mp3/chunks/ui_welcome.mp3"></audio>
+<audio id="v-choice" preload="auto" src="assets/mp3/chunks/ui_choice.mp3"></audio>
+<audio id="v-stay" preload="auto" src="assets/mp3/chunks/ui_stay.mp3"></audio>
+<audio id="v-outside" preload="auto" src="assets/mp3/chunks/ui_outside.mp3"></audio>
+<audio id="v-warn" preload="auto" src="assets/mp3/chunks/ui_warn.mp3"></audio>
+<audio id="v-gameover" preload="auto" src="assets/mp3/chunks/ui_gameover.mp3"></audio>
+<audio id="v-restart" preload="auto" src="assets/mp3/chunks/ui_restart.mp3"></audio>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const storyEl = $("story"), actionsEl = $("actions"), statusEl = $("status");
+
+const S = {
+  hp: 100, hunger: 60, thirst: 50,
+  node: "start",
+  ambience: $("a-ambience")
+};
+
+// ---------- 音频 ----------
+function playAudio(el, {fade=false}={}) {
+  if (!el) return Promise.resolve();
+  return new Promise((resolve) => {
+    el.currentTime = 0;
+    const onEnd = () => { el.removeEventListener("ended", onEnd); resolve(); };
+    el.addEventListener("ended", onEnd);
+    el.play().catch(() => resolve());
+  });
+}
+function speak(id) { return playAudio($(id)); }
+function startAmbience() {
+  S.ambience.volume = 0.35;
+  S.ambience.play().catch(() => {});
+}
+
+// ---------- 剧情节点 ----------
+// title/body 为法语显示；voice 为德语语音素材；choices: 法语按钮 + 对应德语语音
+const NODES = {
+  start: {
+    title: "La nuit est tombée",
+    body: "La ville est silencieuse depuis trois jours. Les réserves diminuent. Dehors, le vent balaie les ruines. Vous devez décider.",
+    voice: "v-welcome",
+    choices: [
+      { label: "Rester caché", desc: "Vous gardez l’abri et économisez vos forces.", voice: "v-stay", next: "hide" },
+      { label: "Sortir chercher des vivres", desc: "Vous affrontez les ruines dans le froid.", voice: "v-outside", next: "scavenge" }
+    ]
+  },
+  hide: {
+    title: "L’abri",
+    body: "Vous restez derrière la porte barricadée. Une heure passe, puis un craquement vient du couloir. La faim gagne peu à peu.",
+    voice: "v-stay",
+    choices: [
+      { label: "Ouvrir la porte", desc: "Vérifier le bruit dans le couloir.", voice: "v-outside", next: "corridor" },
+      { label: "Ne rien faire", desc: "Attendre en silence, les forces déclinent.", voice: "v-stay", next: "wait" }
+    ]
+  },
+  scavenge: {
+    title: "Les ruines",
+    body: "Vous marchez sur des débris et du verre. Une boîte de conserve est visible dans une vitrine brisée. Un grognement résonne derrière vous.",
+    voice: "v-outside",
+    choices: [
+      { label: "Prendre la boîte et fuir", desc: "Ramasser les vivres et revenir à l’abri.", voice: "v-outside", next: "escape" },
+      { label: "Se cacher dans l’ombre", desc: "Ne pas bouger et laisser passer la menace.", voice: "v-stay", next: "shadow" }
+    ]
+  },
+  corridor: {
+    title: "Le couloir",
+    body: "La porte s’entrouvre. Personne. Mais la poussière au sol montre des empreintes fraîches. Vous trouvez une bouteille d’eau.",
+    voice: "v-warn",
+    choices: [
+      { label: "Revenir se reposer", desc: "Rentrer à l’abri avec l’eau.", voice: "v-stay", next: "safe" }
+    ]
+  },
+  wait: {
+    title: "L’attente",
+    body: "Vous ne bougez pas. La nuit s’allonge, vos jambes faiblissent, l’estomac est vide.",
+    voice: "v-warn",
+    choices: [
+      { label: "Chercher de la nourriture", desc: "Quitter enfin l’abri.", voice: "v-outside", next: "scavenge" }
+    ]
+  },
+  escape: {
+    title: "La fuite",
+    body: "Vous saisissez la boîte et couvrez vers l’abri. Le bruit poursuit vos pas, mais la porte se referme derrière vous.",
+    voice: "v-outside",
+    choices: [
+      { label: "Se barricader", desc: "Bloquer la porte et respirer.", voice: "v-stay", next: "safe" }
+    ]
+  },
+  shadow: {
+    title: "L’ombre",
+    body: "Vous retenez votre souffle. La menace passe, sans vous voir. Le cœur battant, vous attendez qu’elle disparaisse.",
+    voice: "v-warn",
+    choices: [
+      { label: "Retourner à l’abri", desc: "Quitter les ruines prudemment.", voice: "v-stay", next: "safe" }
+    ]
+  },
+  safe: {
+    title: "L’aube",
+    body: "La nuit passe. Au matin, la ville reste calme. Vous avez tenu jusqu’au lever du jour. Survie assurée pour cette fois.",
+    voice: "v-restart",
+    win: true,
+    choices: []
+  },
+  gameover: {
+    title: "La nuit vous a rattrapé",
+    body: "Vous n’avez plus de force. La noirceur referme ses portes sur vous.",
+    voice: "v-gameover",
+    over: true,
+    choices: []
+  }
+};
+
+// ---------- 渲染 ----------
+function refreshStatus() {
+  statusEl.hidden = false;
+  $("hpText").textContent = Math.max(0, S.hp);
+  $("hungerText").textContent = Math.max(0, S.hunger);
+  $("thirstText").textContent = Math.max(0, S.thirst);
+}
+
+function renderNode(key) {
+  const n = NODES[key];
+  S.node = key;
+  storyEl.innerHTML = `<p><strong>${n.title}</strong></p><p>${n.body}</p>`;
+  refreshStatus();
+  actionsEl.innerHTML = "";
+
+  // 先播该节点德语语音
+  speak(n.voice);
+
+  if (n.over || n.win) {
+    const again = document.createElement("button");
+    again.className = "primary";
+    again.innerHTML = `<span class="h">Recommencer</span><span class="d">Rejouer la nuit</span>`;
+    again.addEventListener("click", restart);
+    actionsEl.appendChild(again);
+    return;
+  }
+
+  speak("v-choice").then(() => {});
+  n.choices.forEach((c) => {
+    const b = document.createElement("button");
+    b.innerHTML = `<span class="h">${c.label}</span><span class="d">${c.desc}</span>`;
+    b.addEventListener("click", () => choose(c));
+    actionsEl.appendChild(b);
+  });
+}
+
+function choose(c) {
+  playAudio($("a-fx"));
+  speak(c.voice).then(() => {
+    // 简单生存数值变化
+    S.hunger = Math.max(0, S.hunger - 12);
+    S.thirst = Math.max(0, S.thirst - 10);
+    S.hp = Math.max(0, S.hp - 6);
+    if (S.hunger <= 0 || S.thirst <= 0 || S.hp <= 0) {
+      renderNode("gameover");
+      return;
+    }
+    renderNode(c.next);
+  });
+}
+
+function start() {
+  startAmbience();
+  playAudio($("a-intro")).then(() => renderNode("start"));
+}
+
+function restart() {
+  S.hp = 100; S.hunger = 60; S.thirst = 50;
+  renderNode("start");
+}
+
+// 初始按钮
+const begin = document.createElement("button");
+begin.className = "primary";
+begin.innerHTML = `<span class="h">Commencer</span><span class="d">Activer le son et entrer dans l’histoire</span>`;
+begin.addEventListener("click", start);
+actionsEl.appendChild(begin);
+</script>
+</body>
+</html>
