@@ -1,0 +1,25 @@
+name: 🐛 Rapport de bug
+about: Un comportement cassé dans le jeu.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: Que s’est-il passé ?
+      description: Décrivez l’action et le résultat. Vous pouvez aussi dicter ou joindre un audio.
+      placeholder: "J’ai choisi « Sortir chercher des vivres » et rien ne se passe."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Que deviez-vous attendre ?
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: Appareil / navigateur (facultatif)
+    validations:
+      required: false
