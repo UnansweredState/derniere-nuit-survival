@@ -1,0 +1,43 @@
+name: 🎙️ Retour vocal / Audiofeedback
+about: Signaler un bug, un problème audio ou une suggestion en envoyant un enregistrement vocal (pour les personnes qui ne peuvent pas taper).
+title: "[Retour vocal] "
+labels: ["audio-feedback", "question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Vous pouvez parler au lieu d’écrire
+
+        Ce jeu est joué à l’ouïe. Si vous avez du mal à taper, vous pouvez **envoyer un enregistrement vocal** :
+
+        1. Sur mobile (Android / navigateur), maintenez le champ de description, puis choisissez ** saisie vocale / dictée vocale** et parlez.
+        2. Ou enregistrez un audio (voix, musique, effet) avec l’enregistreur de votre téléphone, puis **glissez le fichier audio dans la zone de description** pour le joindre (mp3, m4a, wav, ogg…).
+        3. Le titre peut aussi être dicté ; laissez-le vide si vous préférez.
+
+        Dites simplement ce qui ne va pas : où vous êtes bloqué, ce que vous entendez (ou n’entendez pas), et ce que vous attendiez.
+  - type: textarea
+    id: audio
+    attributes:
+      label: 🎙️ Enregistrement vocal ou description
+      description: Dictée vocale ici, ou joignez un fichier audio par glisser-déposer dans ce champ.
+      placeholder: "Je suis arrivé(e) au moment où… Je n’entends pas la voix allemande… Le son se coupe…"
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Type de retour
+      options:
+        - Bug (le jeu se bloque / une action ne fonctionne pas)
+        - Problème audio (voix, effet, ambiance, volume)
+        - Suggestion (idée d’amélioration ou d’histoire)
+        - Autre
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Appareil / navigateur (facultatif)
+      description: Modèle du téléphone ou navigateur, par exemple « Android 13, Chrome ». Dictable ou laissé vide.
+    validations:
+      required: false
