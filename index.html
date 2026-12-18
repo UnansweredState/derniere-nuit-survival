@@ -38,9 +38,8 @@
   button .h{display:block; font-weight:700; margin-bottom:3px}
   button .d{color:var(--muted); font-size:.85rem}
   button.primary{border-color:var(--accent)}
-  .bar{height:10px; background:#1d2328; border-radius:999px; overflow:hidden; margin-top:6px}
-  .bar > i{display:block; height:100%; background:var(--ok); width:100%}
   .foot{color:var(--muted); font-size:.78rem; padding:12px 18px 20px}
+  .audio-warn{color:var(--danger); font-size:.82rem; margin-top:10px}
   audio{display:none}
   @media(min-width:640px){.actions{grid-template-columns:1fr 1fr}}
 </style>
@@ -59,10 +58,11 @@
   <div class="status" id="status" hidden>
     <span class="pill">Santé <b id="hpText">100</b></span>
     <span class="pill">Faim <b id="hungerText">60</b></span>
-    <span class="pill">Nord <b id="thirstText">50</b></span>
+    <span class="pill">Soif <b id="thirstText">50</b></span>
   </div>
 
   <nav class="actions" id="actions"></nav>
+  <p class="audio-warn" id="audioWarn" hidden></p>
 </main>
 
 <p class="foot">Astuce : activez le son de l’appareil. Chaque choix est doublé en allemand ; le texte affiché reste en français.</p>
@@ -83,28 +83,70 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const storyEl = $("story"), actionsEl = $("actions"), statusEl = $("status");
+const storyEl = $("story"), actionsEl = $("actions"), statusEl = $("status"), warnEl = $("audioWarn");
 
 const S = {
   hp: 100, hunger: 60, thirst: 50,
   node: "start",
-  ambience: $("a-ambience")
+  unlocked: false,
+  ambience: $("a-ambience"),
+  busy: false
 };
 
-// ---------- 音频 ----------
-function playAudio(el, {fade=false}={}) {
-  if (!el) return Promise.resolve();
-  return new Promise((resolve) => {
-    el.currentTime = 0;
-    const onEnd = () => { el.removeEventListener("ended", onEnd); resolve(); };
-    el.addEventListener("ended", onEnd);
-    el.play().catch(() => resolve());
+// ---------- 音频工具 ----------
+// 统一收集所有 <audio>，便于统一解锁/预加载
+const AUDIOS = Array.from(document.querySelectorAll("audio"));
+
+function showWarn(msg) {
+  warnEl.hidden = false;
+  warnEl.textContent = msg;
+}
+
+// 首次用户手势内调用：解锁并预加载全部音频
+function unlockAudio() {
+  if (S.unlocked) return;
+  S.unlocked = true;
+  AUDIOS.forEach((el) => {
+    el.muted = false;
+    el.volume = el.id === "a-ambience" ? 0.35 : 1;
+    // 触发一次加载，不发声
+    el.load();
   });
 }
-function speak(id) { return playAudio($(id)); }
-function startAmbience() {
-  S.ambience.volume = 0.35;
-  S.ambience.play().catch(() => {});
+
+// 串行播放：等待上一条结束，避免多音轨抢占；返回是否成功出声
+function playAudio(el) {
+  if (!el) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ok) => {
+      if (done) return; done = true;
+      el.removeEventListener("ended", finish);
+      el.removeEventListener("error", finish);
+      resolve(ok);
+    };
+    el.addEventListener("ended", () => finish(true));
+    el.addEventListener("error", () => finish(false));
+    el.currentTime = 0;
+    const p = el.play();
+    if (p && p.then) { p.catch(() => finish(false)); }
+    else { finish(true); }
+  });
+}
+
+async function speak(id) {
+  const el = $(id);
+  if (!el) return false;
+  const ok = await playAudio(el);
+  if (!ok) showWarn("Un fichier audio n’a pas pu se charger (" + id + "). Vérifiez la connexion ou relancez le jeu.");
+  return ok;
+}
+
+async function startAmbience() {
+  try {
+    S.ambience.volume = 0.35;
+    await S.ambience.play();
+  } catch (e) { /* 背景音失败不阻断剧情 */ }
 }
 
 // ---------- 剧情节点 ----------
@@ -193,15 +235,15 @@ function refreshStatus() {
   $("thirstText").textContent = Math.max(0, S.thirst);
 }
 
-function renderNode(key) {
+async function renderNode(key) {
   const n = NODES[key];
   S.node = key;
   storyEl.innerHTML = `<p><strong>${n.title}</strong></p><p>${n.body}</p>`;
   refreshStatus();
   actionsEl.innerHTML = "";
 
-  // 先播该节点德语语音
-  speak(n.voice);
+  // 先播该节点德语语音，结束后再放选择提示音
+  await speak(n.voice);
 
   if (n.over || n.win) {
     const again = document.createElement("button");
@@ -212,7 +254,7 @@ function renderNode(key) {
     return;
   }
 
-  speak("v-choice").then(() => {});
+  await speak("v-choice");
   n.choices.forEach((c) => {
     const b = document.createElement("button");
     b.innerHTML = `<span class="h">${c.label}</span><span class="d">${c.desc}</span>`;
@@ -221,24 +263,28 @@ function renderNode(key) {
   });
 }
 
-function choose(c) {
-  playAudio($("a-fx"));
-  speak(c.voice).then(() => {
-    // 简单生存数值变化
-    S.hunger = Math.max(0, S.hunger - 12);
-    S.thirst = Math.max(0, S.thirst - 10);
-    S.hp = Math.max(0, S.hp - 6);
-    if (S.hunger <= 0 || S.thirst <= 0 || S.hp <= 0) {
-      renderNode("gameover");
-      return;
-    }
-    renderNode(c.next);
-  });
+async function choose(c) {
+  if (S.busy) return;
+  S.busy = true;
+  await playAudio($("a-fx"));
+  await speak(c.voice);
+  // 简单生存数值变化
+  S.hunger = Math.max(0, S.hunger - 12);
+  S.thirst = Math.max(0, S.thirst - 10);
+  S.hp = Math.max(0, S.hp - 6);
+  S.busy = false;
+  if (S.hunger <= 0 || S.thirst <= 0 || S.hp <= 0) {
+    renderNode("gameover");
+    return;
+  }
+  renderNode(c.next);
 }
 
-function start() {
+async function start() {
+  unlockAudio();
   startAmbience();
-  playAudio($("a-intro")).then(() => renderNode("start"));
+  await playAudio($("a-intro"));
+  renderNode("start");
 }
 
 function restart() {
