@@ -35,6 +35,16 @@ audio-survival/
 
 Les voix et sons sont générés par synthèse audio. Le texte affiché reste en français ; la voix entendue est en allemand.
 
+## Donner un retour (même sans taper)
+
+Les personnes qui ont du mal à taper peuvent signaler un problème **par la voix** :
+
+1. Ouvrez l’onglet [Issues](https://github.com/UnansweredState/derniere-nuit-survival/issues) et cliquez sur **New issue** ;
+2. Choisissez le modèle **« 🎙️ Retour vocal / Audiofeedback »** ;
+3. Dans la description, utilisez la **dictée vocale** du téléphone, ou enregistrez un audio et **glissez le fichier** dans le champ (mp3, m4a, wav, ogg…).
+
+Un compte GitHub est nécessaire pour envoyer un retour.
+
 ## Licence
 
 Voir le fichier [LICENSE](LICENSE).
