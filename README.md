@@ -10,6 +10,8 @@ Jeu narratif sonore (pure audio) de survie en monde post-apocalyptique.
 
 Ouvrez `index.html` dans un navigateur, puis activez le son.
 
+**Démo en ligne (GitHub Pages) :** https://unansweredstate.github.io/derniere-nuit-survival/
+
 ```bash
 # Ouvrir directement
 open index.html      # macOS
